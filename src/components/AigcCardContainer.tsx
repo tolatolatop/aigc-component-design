@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import JsonView from "@uiw/react-json-view";
 import {
   AlertTriangle,
@@ -63,11 +64,13 @@ function ArtifactContentPage({
   selectedVersion: AigcArtifactVersion;
   onPreview?: (payload: AigcPreviewPayload) => void;
 }) {
+  const { t } = useTranslation();
+
   if (artifact.status === "partial") {
     return (
       <div className="empty-content-page">
         <Pill tone="run">partial</Pill>
-        <p>内容还在生成中。可以切换到进度页查看当前阶段，完成后这里会直接显示结果。</p>
+        <p>{t("card.partialMessage")}</p>
       </div>
     );
   }
@@ -75,7 +78,7 @@ function ArtifactContentPage({
   return (
     <div className={`media-tile ${artifact.kind}`}>
       {(artifact.kind === "structured" || artifact.kind === "image") && (
-        <button aria-label="放大预览" className="preview-button" onClick={() => onPreview?.({ artifact, selectedVersion })} type="button">
+        <button aria-label={t("card.preview")} className="preview-button" onClick={() => onPreview?.({ artifact, selectedVersion })} type="button">
           <Maximize2 size={15} />
         </button>
       )}
@@ -113,6 +116,7 @@ function StructuredJsonPreview({ value }: { value: string }) {
 }
 
 function ArtifactProgressPage({ artifact }: { artifact: AigcArtifactResource }) {
+  const { t } = useTranslation();
   const isPartial = artifact.status === "partial";
   const [confirmStop, setConfirmStop] = useState(false);
   const phase = isPartial ? "generating" : "ready";
@@ -125,16 +129,16 @@ function ArtifactProgressPage({ artifact }: { artifact: AigcArtifactResource }) 
           <Pill tone={isPartial ? "run" : "ok"}>{phase}</Pill>
           <strong>{percent}%</strong>
         </div>
-        <div className="progress-track" aria-label={`当前进度 ${percent}%`}>
+        <div className="progress-track" aria-label={t("card.progressLabel", { percent })}>
           <span style={{ width: `${percent}%` }} />
         </div>
       </div>
       <button className="secondary-button stop-button" disabled={!isPartial} onClick={() => setConfirmStop(true)} type="button">
-        停止生成
+        {t("card.stopGeneration")}
       </button>
       {confirmStop && (
         <ConfirmDialog
-          message="确定要停止当前生成任务吗？停止后需要重新发起生成。"
+          message={t("card.stopMessage")}
           onCancel={() => setConfirmStop(false)}
           onConfirm={() => setConfirmStop(false)}
         />
@@ -144,15 +148,17 @@ function ArtifactProgressPage({ artifact }: { artifact: AigcArtifactResource }) 
 }
 
 function ConfirmDialog({ message, onCancel, onConfirm }: { message: string; onCancel: () => void; onConfirm: () => void }) {
+  const { t } = useTranslation();
+
   return (
-    <div className="confirm-overlay" role="dialog" aria-modal="true" aria-label="确认停止">
-      <button className="confirm-backdrop" onClick={onCancel} type="button" aria-label="取消" />
+    <div className="confirm-overlay" role="dialog" aria-modal="true" aria-label={t("card.stopTitle")}>
+      <button className="confirm-backdrop" onClick={onCancel} type="button" aria-label={t("card.cancel")} />
       <div className="confirm-box">
-        <strong>确认停止</strong>
+        <strong>{t("card.stopTitle")}</strong>
         <p>{message}</p>
         <div className="button-row">
-          <button className="secondary-button" onClick={onCancel} type="button">取消</button>
-          <button className="danger-button" onClick={onConfirm} type="button">停止</button>
+          <button className="secondary-button" onClick={onCancel} type="button">{t("card.cancel")}</button>
+          <button className="danger-button" onClick={onConfirm} type="button">{t("card.stop")}</button>
         </div>
       </div>
     </div>
@@ -181,26 +187,29 @@ function ValidationContent({ artifact, uri }: { artifact: AigcArtifactResource; 
 }
 
 function RepairContent({ uri }: { uri: string }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <VersionUriNote uri={uri} />
       <div className="repair-alert">
         <Pill tone="warn">schema mismatch</Pill>
-        <span>parsed value 失败，当前输出需要按 schema 修复。</span>
+        <span>{t("card.repairAlert")}</span>
       </div>
       <textarea
-        aria-label="修复 prompt"
+        aria-label="repair prompt"
         className="retry-input"
-        defaultValue="保留 raw text 的语义，只修复 JSON 结构，使输出满足 schema，不要添加解释性文字。"
+        defaultValue={t("card.repairPrompt")}
       />
       <div className="button-row">
-        <button className="primary-button" type="button">修复</button>
+        <button className="primary-button" type="button">{t("card.repair")}</button>
       </div>
     </>
   );
 }
 
 function CostContent({ artifact, uri }: { artifact: AigcArtifactResource; uri: string }) {
+  const { t } = useTranslation();
   const cost = artifact.cost ?? {
     usedTokens: 0,
     usedCents: 0,
@@ -211,9 +220,9 @@ function CostContent({ artifact, uri }: { artifact: AigcArtifactResource; uri: s
     <>
       <VersionUriNote uri={uri} />
       <div className="cost-grid">
-        <Metric label="Token" value={`${cost.usedTokens}`} />
-        <Metric label="费用" value={`${cost.usedCents} 分`} />
-        <Metric label="耗时" value={`${cost.elapsedSeconds}s`} />
+        <Metric label={t("card.costTokens")} value={`${cost.usedTokens}`} />
+        <Metric label={t("card.costAmount")} value={`${cost.usedCents} ${t("card.cents")}`} />
+        <Metric label={t("card.costElapsed")} value={`${cost.elapsedSeconds}s`} />
       </div>
     </>
   );
@@ -229,45 +238,51 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function ErrorContent({ uri }: { uri: string }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <VersionUriNote uri={uri} />
       <Pill tone="danger">format_invalid</Pill>
       <textarea
-        aria-label="重试输入"
+        aria-label="retry input"
         className="retry-input"
-        defaultValue="错误组件需要给出下一步动作，而不是只展示报错文本。"
+        defaultValue={t("card.retryInput")}
       />
       <div className="button-row">
-        <button className="primary-button" type="button">重试</button>
+        <button className="primary-button" type="button">{t("card.retry")}</button>
       </div>
     </>
   );
 }
 
 function ReviewContent({ uri }: { uri: string }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <VersionUriNote uri={uri} />
-      <p>active 可用于预览，confirmed 才能进入高成本下游任务。</p>
+      <p>{t("card.reviewText")}</p>
       <div className="button-row">
-        <button className="secondary-button" type="button">退回</button>
-        <button className="primary-button" type="button">确认版本</button>
+        <button className="secondary-button" type="button">{t("card.reject")}</button>
+        <button className="primary-button" type="button">{t("card.confirmVersion")}</button>
       </div>
     </>
   );
 }
 
 function ProvenanceContent({ uri }: { uri: string }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <VersionUriNote uri={uri} />
       <div className="kv-list">
-        <span>source run</span>
+        <span>{t("card.sourceRun")}</span>
         <strong>r_456</strong>
-        <span>prompt</span>
+        <span>{t("card.prompt")}</span>
         <strong>input/prompt</strong>
-        <span>reference</span>
+        <span>{t("card.reference")}</span>
         <strong>@image:firstframe:active</strong>
       </div>
     </>
@@ -287,6 +302,7 @@ function VersionsContent({
   onSelect: (id: string) => void;
   onOpenContent: () => void;
 }) {
+  const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement | null>(null);
   const copiedTimer = useRef<number | undefined>(undefined);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -347,12 +363,12 @@ function VersionsContent({
               <strong>{version.promptPhrase}</strong>
               <span>{version.createdAt} · v{version.version} · {version.state}</span>
             </div>
-            {copiedId === version.id && <em>已复制</em>}
+            {copiedId === version.id && <em>{t("card.copied")}</em>}
           </button>
         ))}
       </div>
       <button className="version-content-jump" type="button" onClick={onOpenContent}>
-        返回
+        {t("card.returnContent")}
       </button>
     </div>
   );
@@ -364,6 +380,7 @@ function buildSlides(
   selectedVersionId: string | null,
   onSelectVersion: (id: string) => void,
   onOpenContent: () => void,
+  translate: (key: string) => string,
   onPreview?: (payload: AigcPreviewPayload) => void,
   renderers?: AigcCardSlideRenderers,
 ) {
@@ -388,31 +405,32 @@ function buildSlides(
   const slides: CardSlide[] = [
     {
       type: "Content",
-      title: "内容",
+      title: translate("slides.Content"),
       icon: mediaIcon,
       tone: "neutral" as Tone,
       content: renderers?.Content?.(context) ?? <ArtifactContentPage artifact={artifact} selectedVersion={selectedVersion} onPreview={onPreview} />,
     },
-    { type: "Progress", title: "进度", icon: Radio, tone: "run" as Tone, content: renderers?.Progress?.(context) ?? <ArtifactProgressPage artifact={artifact} /> },
+    { type: "Progress", title: translate("slides.Progress"), icon: Radio, tone: "run" as Tone, content: renderers?.Progress?.(context) ?? <ArtifactProgressPage artifact={artifact} /> },
     {
       type: "Versions",
-      title: "版本",
+      title: translate("slides.Versions"),
       icon: FileJson,
       tone: "neutral" as Tone,
       content: renderers?.Versions?.(context) ?? <VersionsContent artifact={artifact} versions={handle.versions} selectedId={selectedVersion.id} onSelect={onSelectVersion} onOpenContent={onOpenContent} />,
     },
-    { type: "Validation", title: "校验", icon: BadgeCheck, tone: "ok" as Tone, content: renderers?.Validation?.(context) ?? <ValidationContent artifact={artifact} uri={context.subresourceUri("validation")} /> },
-    { type: "Repair", title: "格式修复", icon: FileJson, tone: "warn" as Tone, content: renderers?.Repair?.(context) ?? <RepairContent uri={context.subresourceUri("repair")} /> },
-    { type: "Cost", title: "成本", icon: Coins, tone: "neutral" as Tone, content: renderers?.Cost?.(context) ?? <CostContent artifact={artifact} uri={context.subresourceUri("cost")} /> },
-    { type: "Error", title: "错误与重试", icon: AlertTriangle, tone: "danger" as Tone, content: renderers?.Error?.(context) ?? <ErrorContent uri={context.subresourceUri("errors")} /> },
-    { type: "Review", title: "人工审核", icon: ShieldCheck, tone: "ok" as Tone, content: renderers?.Review?.(context) ?? <ReviewContent uri={context.subresourceUri("review")} /> },
-    { type: "Provenance", title: "溯源", icon: GitBranch, tone: "neutral" as Tone, content: renderers?.Provenance?.(context) ?? <ProvenanceContent uri={context.subresourceUri("provenance")} /> },
+    { type: "Validation", title: translate("slides.Validation"), icon: BadgeCheck, tone: "ok" as Tone, content: renderers?.Validation?.(context) ?? <ValidationContent artifact={artifact} uri={context.subresourceUri("validation")} /> },
+    { type: "Repair", title: translate("slides.Repair"), icon: FileJson, tone: "warn" as Tone, content: renderers?.Repair?.(context) ?? <RepairContent uri={context.subresourceUri("repair")} /> },
+    { type: "Cost", title: translate("slides.Cost"), icon: Coins, tone: "neutral" as Tone, content: renderers?.Cost?.(context) ?? <CostContent artifact={artifact} uri={context.subresourceUri("cost")} /> },
+    { type: "Error", title: translate("slides.Error"), icon: AlertTriangle, tone: "danger" as Tone, content: renderers?.Error?.(context) ?? <ErrorContent uri={context.subresourceUri("errors")} /> },
+    { type: "Review", title: translate("slides.Review"), icon: ShieldCheck, tone: "ok" as Tone, content: renderers?.Review?.(context) ?? <ReviewContent uri={context.subresourceUri("review")} /> },
+    { type: "Provenance", title: translate("slides.Provenance"), icon: GitBranch, tone: "neutral" as Tone, content: renderers?.Provenance?.(context) ?? <ProvenanceContent uri={context.subresourceUri("provenance")} /> },
   ];
 
   return filterRenderableSlides(slides, handle.probe.capabilities);
 }
 
 export function AigcCardContainer({ className = "", handle, initialVersionId, onVersionChange, renderers }: AigcCardContainerProps) {
+  const { t } = useTranslation();
   const { artifact } = handle;
   const dockRef = useRef<HTMLElement | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -420,7 +438,7 @@ export function AigcCardContainer({ className = "", handle, initialVersionId, on
   const [preview, setPreview] = useState<AigcPreviewPayload | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(initialVersionId ?? handle.defaultVersionId);
   const selectedVersion = handle.selectVersion(selectedVersionId);
-  const metadataSlides = selectedVersion ? buildSlides(handle, selectedVersion, selectedVersionId, selectVersion, () => setIndex(0), setPreview, renderers) : [];
+  const metadataSlides = selectedVersion ? buildSlides(handle, selectedVersion, selectedVersionId, selectVersion, () => setIndex(0), t, setPreview, renderers) : [];
   const current = metadataSlides[index];
   if (!current || !selectedVersion) return null;
   const CurrentIcon = current.icon;
@@ -452,7 +470,7 @@ export function AigcCardContainer({ className = "", handle, initialVersionId, on
       <header className="metadata-header">
         <div className="metadata-actions">
           <button
-            aria-label={expanded ? "返回切换卡片" : "打开滑动窗口"}
+            aria-label={expanded ? t("card.toggleClose") : t("card.toggleOpen")}
             className="icon-toggle"
             onClick={() => setExpanded((value) => !value)}
             type="button"
@@ -474,7 +492,7 @@ export function AigcCardContainer({ className = "", handle, initialVersionId, on
         </div>
       ) : (
         <div className="metadata-slider">
-          <button className="slide-nav left" onClick={() => go(-1)} type="button" aria-label="上一张">
+          <button className="slide-nav left" onClick={() => go(-1)} type="button" aria-label={t("card.previous")}>
             <ChevronLeft size={20} />
           </button>
           <section className="metadata-slide" key={`${artifact.id}-${current.type}`}>
@@ -486,13 +504,13 @@ export function AigcCardContainer({ className = "", handle, initialVersionId, on
             )}
             <div className="slide-content">{current.content}</div>
           </section>
-          <button className="slide-nav right" onClick={() => go(1)} type="button" aria-label="下一张">
+          <button className="slide-nav right" onClick={() => go(1)} type="button" aria-label={t("card.next")}>
             <ChevronRight size={20} />
           </button>
           <div className="slide-dots">
             {metadataSlides.map((slide, slideIndex) => (
               <button
-                aria-label={`切换到 ${slide.type}`}
+                aria-label={`${t("slides." + slide.type)}`}
                 className={slideIndex === index ? "active" : ""}
                 key={slide.type}
                 onClick={() => setIndex(slideIndex)}
@@ -508,18 +526,19 @@ export function AigcCardContainer({ className = "", handle, initialVersionId, on
 }
 
 function PreviewOverlay({ payload, onClose }: { payload: AigcPreviewPayload; onClose: () => void }) {
+  const { t } = useTranslation();
   const { artifact, selectedVersion } = payload;
   const previewValue = selectedVersion.preview ?? artifact.preview;
   return (
-    <div className="preview-overlay" role="dialog" aria-modal="true" aria-label={`${artifact.title} 放大预览`}>
-      <button className="overlay-backdrop" onClick={onClose} type="button" aria-label="关闭预览" />
+    <div className="preview-overlay" role="dialog" aria-modal="true" aria-label={t("card.previewLabel", { title: artifact.title })}>
+      <button className="overlay-backdrop" onClick={onClose} type="button" aria-label={t("card.closePreview")} />
       <div className="preview-modal">
         <header className="preview-modal-header">
           <div>
             <p className="eyebrow">{artifact.kind} preview</p>
             <h2>{artifact.title}</h2>
           </div>
-          <button className="secondary-button" onClick={onClose} type="button">关闭</button>
+          <button className="secondary-button" onClick={onClose} type="button">{t("card.close")}</button>
         </header>
         <div className={`preview-modal-body ${artifact.kind}`}>
           {artifact.kind === "structured" && <StructuredJsonPreview value={previewValue} />}

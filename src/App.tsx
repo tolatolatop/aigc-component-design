@@ -1,15 +1,30 @@
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { AigcResourceGallery } from "./aigc-react";
-import { aigcResourceRegistry } from "./demoResourceRegistry";
+import { createDemoResourceRegistry } from "./demoResourceRegistry";
+import { normalizeLanguage } from "./i18n";
 
 export function App() {
-  const resourceHandles = aigcResourceRegistry.listHandles();
+  const { i18n, t } = useTranslation();
+  const language = normalizeLanguage(i18n.language);
+  const registry = useMemo(() => createDemoResourceRegistry(language), [language]);
+  const resourceHandles = registry.listHandles();
 
   return (
     <main>
       <header className="gallery-hero">
-        <p className="eyebrow">AIGC React Components</p>
-        <h1>滑动卡片容器</h1>
-        <p>仅展示卡片容器：文本、结构化文本、图片、视频、音频。每个容器都包含内容、进度、版本、校验、修复、成本、错误、审核和溯源页。</p>
+        <div className="hero-row">
+          <p className="eyebrow">{t("app.eyebrow")}</p>
+          <label className="language-switch">
+            <span>{t("app.language")}</span>
+            <select value={language} onChange={(event) => void i18n.changeLanguage(event.target.value)}>
+              <option value="en">English</option>
+              <option value="zh">中文</option>
+            </select>
+          </label>
+        </div>
+        <h1>{t("app.title")}</h1>
+        <p>{t("app.description")}</p>
       </header>
 
       <AigcResourceGallery handles={resourceHandles} />

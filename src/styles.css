@@ -52,6 +52,32 @@ main {
   max-width: 780px;
 }
 
+.hero-row {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.language-switch {
+  align-items: center;
+  color: #66605a;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 750;
+  gap: 8px;
+}
+
+.language-switch select {
+  background: #fffefa;
+  border: 1px solid #d7d0c3;
+  border-radius: 6px;
+  color: #2f2b27;
+  font: inherit;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
 .eyebrow {
   color: #7b5b21;
   font-size: 12px;
