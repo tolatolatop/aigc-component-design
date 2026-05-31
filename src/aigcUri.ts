@@ -1,4 +1,4 @@
-import type { ArtifactKind } from "./data";
+import type { AigcArtifactKind } from "./resourceTypes";
 
 export type AigcUriScope = "session" | "schema" | "unknown";
 
@@ -8,7 +8,7 @@ export type AigcUriParts = {
   scope: AigcUriScope;
   sessionId?: string;
   resourceGroup?: string;
-  kind?: ArtifactKind | "prompt";
+  kind?: AigcArtifactKind | "prompt";
   key?: string;
   selector?: string;
   subresource?: string;

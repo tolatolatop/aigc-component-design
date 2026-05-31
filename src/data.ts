@@ -1,5 +1,7 @@
 export type RunStatus = "queued" | "running" | "streaming" | "validating" | "succeeded" | "failed";
-export type ArtifactKind = "text" | "structured" | "image" | "video" | "audio";
+import type { AigcArtifactKind, AigcArtifactResource, AigcArtifactVersion } from "./resourceTypes";
+
+export type ArtifactKind = AigcArtifactKind;
 
 export type ToolEvent = {
   id: string;
@@ -9,29 +11,9 @@ export type ToolEvent = {
   at: string;
 };
 
-export type Artifact = {
-  id: string;
-  key: string;
-  kind: ArtifactKind;
-  version: number;
-  uri: string;
-  status: "partial" | "ready" | "invalid" | "confirmed";
-  title: string;
-  summary: string;
-  preview: string;
-  validation: Array<{ level: "ok" | "warn" | "error"; label: string; message: string }>;
-  provenance: Array<{ label: string; value: string }>;
-};
+export type Artifact = AigcArtifactResource;
 
-export type ArtifactVersionSummary = {
-  id: string;
-  version: number;
-  promptPhrase: string;
-  uri: string;
-  state: "latest" | "active" | "confirmed" | "archived";
-  createdAt: string;
-  preview?: string;
-};
+export type ArtifactVersionSummary = AigcArtifactVersion;
 
 export const run = {
   id: "r_456",
@@ -100,6 +82,11 @@ export const artifacts: Artifact[] = [
     title: "口播文案",
     summary: "confirmed 文本版本，用于下游视频和音频生成。",
     preview: "后溪穴轻轻按一按，帮助放松颈肩，也给忙碌的自己一点照顾。",
+    cost: {
+      usedTokens: run.cost.usedTokens,
+      usedCents: run.cost.usedCents,
+      elapsedSeconds: run.cost.elapsedSeconds,
+    },
     validation: [
       { level: "ok", label: "字数", message: "33 字，符合 25-40 字约束。" },
       { level: "ok", label: "格式", message: "无参数语法或异常符号。" },
@@ -130,6 +117,11 @@ export const artifacts: Artifact[] = [
       null,
       2,
     ),
+    cost: {
+      usedTokens: run.cost.usedTokens,
+      usedCents: run.cost.usedCents,
+      elapsedSeconds: run.cost.elapsedSeconds,
+    },
     validation: [
       { level: "ok", label: "schema", message: "通过 chart-config/v1 校验。" },
       { level: "warn", label: "字段完整性", message: "缺少 optional description 字段，不影响渲染。" },
@@ -150,6 +142,11 @@ export const artifacts: Artifact[] = [
     title: "首帧图",
     summary: "active 图片版本，支持候选、对比和局部标注返工。",
     preview: "/assets/landscape-720p.png",
+    cost: {
+      usedTokens: run.cost.usedTokens,
+      usedCents: run.cost.usedCents,
+      elapsedSeconds: run.cost.elapsedSeconds,
+    },
     validation: [
       { level: "ok", label: "比例", message: "9:16 竖屏。" },
       { level: "warn", label: "一致性", message: "手部位置需人工确认是否遮挡穴位。" },
@@ -170,6 +167,11 @@ export const artifacts: Artifact[] = [
     title: "最终视频",
     summary: "视频任务进行中，当前只展示缩略预览和规格校验。",
     preview: "视频预览占位 · 等待生成完成",
+    cost: {
+      usedTokens: run.cost.usedTokens,
+      usedCents: run.cost.usedCents,
+      elapsedSeconds: run.cost.elapsedSeconds,
+    },
     validation: [
       { level: "ok", label: "输入", message: "使用 confirmed 文案和 active 首帧。" },
       { level: "warn", label: "状态", message: "artifact 仍为 partial，不能进入最终审核。" },
@@ -189,6 +191,11 @@ export const artifacts: Artifact[] = [
     title: "口播音频",
     summary: "试听和格式校验，音色参数保留在溯源信息里。",
     preview: "00:10 · 温和口语女声",
+    cost: {
+      usedTokens: run.cost.usedTokens,
+      usedCents: run.cost.usedCents,
+      elapsedSeconds: run.cost.elapsedSeconds,
+    },
     validation: [
       { level: "ok", label: "时长", message: "10.2s，符合视频时长。" },
       { level: "ok", label: "格式", message: "audio/mpeg。" },

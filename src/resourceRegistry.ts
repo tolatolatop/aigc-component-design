@@ -1,5 +1,5 @@
-import { artifacts, run, textVersions, type Artifact, type ArtifactKind, type ArtifactVersionSummary } from "./data";
 import { getVersionResourceKey, parseAigcUri, withSubresource, type AigcUriParts } from "./aigcUri";
+import type { AigcArtifactKind, AigcArtifactResource, AigcArtifactVersion } from "./resourceTypes";
 
 export type ResourceCapability =
   | "content"
@@ -16,9 +16,9 @@ export type ResourceCapability =
 export type ResourceProbe = {
   uri: string;
   parts: AigcUriParts;
-  kind: ArtifactKind;
+  kind: AigcArtifactKind;
   key: string;
-  status: Artifact["status"];
+  status: AigcArtifactResource["status"];
   capabilities: ResourceCapability[];
   versionStrong: boolean;
   defaultView: "content" | "progress";
@@ -27,15 +27,23 @@ export type ResourceProbe = {
 export type AigcResourceHandle = {
   id: string;
   uri: string;
-  artifact: Artifact;
+  artifact: AigcArtifactResource;
   probe: ResourceProbe;
-  versions: ArtifactVersionSummary[];
+  versions: AigcArtifactVersion[];
   defaultVersionId: string | null;
-  selectVersion: (versionId: string | null) => ArtifactVersionSummary | undefined;
-  subresourceUri: (subresource: string, version?: ArtifactVersionSummary) => string;
+  selectVersion: (versionId: string | null) => AigcArtifactVersion | undefined;
+  subresourceUri: (subresource: string, version?: AigcArtifactVersion) => string;
 };
 
-function capabilitiesForArtifact(artifact: Artifact): ResourceCapability[] {
+export type AigcResourceRegistryOptions = {
+  versionsByResourceKey?: Map<string, AigcArtifactVersion[]> | Record<string, AigcArtifactVersion[]>;
+  defaultVersionIdByResourceKey?: Map<string, string> | Record<string, string>;
+  getCapabilities?: (artifact: AigcArtifactResource) => ResourceCapability[];
+  getVersions?: (artifact: AigcArtifactResource) => AigcArtifactVersion[];
+  getDefaultVersionId?: (artifact: AigcArtifactResource, versions: AigcArtifactVersion[]) => string | null;
+};
+
+function defaultCapabilitiesForArtifact(artifact: AigcArtifactResource): ResourceCapability[] {
   const capabilities: ResourceCapability[] = ["content", "progress", "versions", "validation", "cost", "error", "review", "provenance"];
 
   if (artifact.kind === "structured") capabilities.splice(4, 0, "repair");
@@ -44,9 +52,7 @@ function capabilitiesForArtifact(artifact: Artifact): ResourceCapability[] {
   return capabilities;
 }
 
-function versionsForArtifact(artifact: Artifact): ArtifactVersionSummary[] {
-  if (artifact.kind === "text") return textVersions;
-
+function fallbackVersionsForArtifact(artifact: AigcArtifactResource): AigcArtifactVersion[] {
   return [
     {
       id: `${artifact.id}_v${artifact.version}`,
@@ -60,16 +66,23 @@ function versionsForArtifact(artifact: Artifact): ArtifactVersionSummary[] {
   ];
 }
 
-function defaultVersionIdFor(artifact: Artifact, versions: ArtifactVersionSummary[]) {
-  if (artifact.kind === "text") return versions[4]?.id ?? versions[0]?.id ?? null;
+function valueFromMapOrRecord<T>(source: Map<string, T> | Record<string, T> | undefined, key: string) {
+  if (!source) return undefined;
+  return source instanceof Map ? source.get(key) : source[key];
+}
+
+function fallbackDefaultVersionId(versions: AigcArtifactVersion[]) {
   return versions[0]?.id ?? null;
 }
 
 export class AigcResourceRegistry {
-  private artifactsByUri = new Map<string, Artifact>();
-  private artifactsByResourceKey = new Map<string, Artifact>();
+  private artifactsByUri = new Map<string, AigcArtifactResource>();
+  private artifactsByResourceKey = new Map<string, AigcArtifactResource>();
 
-  constructor(private sourceArtifacts: Artifact[]) {
+  constructor(
+    private sourceArtifacts: AigcArtifactResource[],
+    private options: AigcResourceRegistryOptions = {},
+  ) {
     sourceArtifacts.forEach((artifact) => {
       this.artifactsByUri.set(artifact.uri, artifact);
       const key = getVersionResourceKey(artifact.uri);
@@ -94,11 +107,18 @@ export class AigcResourceRegistry {
     return this.resolve(uri)?.probe;
   }
 
-  private createHandle(artifact: Artifact, uri = artifact.uri): AigcResourceHandle {
-    const versions = versionsForArtifact(artifact);
+  private createHandle(artifact: AigcArtifactResource, uri = artifact.uri): AigcResourceHandle {
+    const resourceKey = getVersionResourceKey(artifact.uri);
+    const versions =
+      this.options.getVersions?.(artifact) ??
+      (resourceKey ? valueFromMapOrRecord(this.options.versionsByResourceKey, resourceKey) : undefined) ??
+      fallbackVersionsForArtifact(artifact);
     const parts = parseAigcUri(uri);
-    const capabilities = capabilitiesForArtifact(artifact);
-    const defaultVersionId = defaultVersionIdFor(artifact, versions);
+    const capabilities = this.options.getCapabilities?.(artifact) ?? defaultCapabilitiesForArtifact(artifact);
+    const defaultVersionId =
+      this.options.getDefaultVersionId?.(artifact, versions) ??
+      (resourceKey ? valueFromMapOrRecord(this.options.defaultVersionIdByResourceKey, resourceKey) : undefined) ??
+      fallbackDefaultVersionId(versions);
 
     return {
       id: artifact.id,
@@ -126,7 +146,3 @@ export class AigcResourceRegistry {
     };
   }
 }
-
-export const aigcResourceRegistry = new AigcResourceRegistry(artifacts);
-export const runResource = run;
-
