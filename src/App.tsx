@@ -8,7 +8,6 @@ import {
   Coins,
   FileJson,
   GitBranch,
-  History,
   Image,
   Maximize2,
   MessageSquareText,
@@ -18,12 +17,14 @@ import {
   ToggleRight,
   Volume2,
 } from "lucide-react";
-import { artifacts, run, textVersions, type Artifact, type ArtifactVersionSummary } from "./data";
-
-type Tone = "neutral" | "ok" | "warn" | "danger" | "run";
+import { type Artifact, type ArtifactVersionSummary } from "./data";
+import { aigcResourceRegistry, runResource, type AigcResourceHandle } from "./resourceRegistry";
+import { filterRenderableSlides, initialSlideIndex, isBareSlide, type CardSlide } from "./cardContainer";
+import type { Tone } from "./uiTypes";
 
 type PreviewPayload = {
   artifact: Artifact;
+  selectedVersion: ArtifactVersionSummary;
 };
 
 const LONG_PRESS_MS = 650;
@@ -54,12 +55,12 @@ function ArtifactContentPage({
     <>
       <div className={`media-tile ${artifact.kind}`}>
         {(artifact.kind === "structured" || artifact.kind === "image") && (
-          <button aria-label="放大预览" className="preview-button" onClick={() => onPreview?.({ artifact })} type="button">
+          <button aria-label="放大预览" className="preview-button" onClick={() => onPreview?.({ artifact, selectedVersion })} type="button">
             <Maximize2 size={15} />
           </button>
         )}
         {artifact.kind === "structured" && <StructuredJsonPreview value={selectedVersion.preview ?? artifact.preview} />}
-        {artifact.kind === "image" && <img alt={artifact.title} src={artifact.preview} />}
+        {artifact.kind === "image" && <img alt={artifact.title} src={selectedVersion.preview ?? artifact.preview} />}
         {artifact.kind !== "structured" && artifact.kind !== "image" && <span>{selectedVersion.preview ?? artifact.preview}</span>}
       </div>
     </>
@@ -143,11 +144,10 @@ function VersionUriNote({ uri }: { uri: string }) {
   return <span className="sr-only">{uri}</span>;
 }
 
-function ValidationContent({ uri }: { uri: string }) {
-  const artifact = artifacts[1];
+function ValidationContent({ artifact, uri }: { artifact: Artifact; uri: string }) {
   return (
     <>
-      <VersionUriNote uri={`${uri}/validation`} />
+      <VersionUriNote uri={uri} />
       {artifact.validation.map((item) => (
         <div className={`check-row ${item.level}`} key={item.label}>
           {item.level === "ok" ? <BadgeCheck size={16} /> : <AlertTriangle size={16} />}
@@ -164,7 +164,7 @@ function ValidationContent({ uri }: { uri: string }) {
 function RepairContent({ uri }: { uri: string }) {
   return (
     <>
-      <VersionUriNote uri={`${uri}/repair`} />
+      <VersionUriNote uri={uri} />
       <div className="repair-alert">
         <Pill tone="warn">schema mismatch</Pill>
         <span>parsed value 失败，当前输出需要按 schema 修复。</span>
@@ -184,11 +184,11 @@ function RepairContent({ uri }: { uri: string }) {
 function CostContent({ uri }: { uri: string }) {
   return (
     <>
-      <VersionUriNote uri={`${uri}/cost`} />
+      <VersionUriNote uri={uri} />
       <div className="cost-grid">
-        <Metric label="Token" value={`${run.cost.usedTokens}`} />
-        <Metric label="费用" value={`${run.cost.usedCents} 分`} />
-        <Metric label="耗时" value={`${run.cost.elapsedSeconds}s`} />
+        <Metric label="Token" value={`${runResource.cost.usedTokens}`} />
+        <Metric label="费用" value={`${runResource.cost.usedCents} 分`} />
+        <Metric label="耗时" value={`${runResource.cost.elapsedSeconds}s`} />
       </div>
     </>
   );
@@ -206,7 +206,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 function ErrorContent({ uri }: { uri: string }) {
   return (
     <>
-      <VersionUriNote uri={`${uri}/errors`} />
+      <VersionUriNote uri={uri} />
       <Pill tone="danger">format_invalid</Pill>
       <textarea
         aria-label="重试输入"
@@ -223,7 +223,7 @@ function ErrorContent({ uri }: { uri: string }) {
 function ReviewContent({ uri }: { uri: string }) {
   return (
     <>
-      <VersionUriNote uri={`${uri}/review`} />
+      <VersionUriNote uri={uri} />
       <p>active 可用于预览，confirmed 才能进入高成本下游任务。</p>
       <div className="button-row">
         <button className="secondary-button" type="button">退回</button>
@@ -236,7 +236,7 @@ function ReviewContent({ uri }: { uri: string }) {
 function ProvenanceContent({ uri }: { uri: string }) {
   return (
     <>
-      <VersionUriNote uri={`${uri}/provenance`} />
+      <VersionUriNote uri={uri} />
       <div className="kv-list">
         <span>source run</span>
         <strong>r_456</strong>
@@ -249,50 +249,21 @@ function ProvenanceContent({ uri }: { uri: string }) {
   );
 }
 
-function DependencyContent({ uri }: { uri: string }) {
-  return (
-    <>
-      <VersionUriNote uri={`${uri}/invalidation`} />
-      <div className="drift-alert">
-        <Pill tone="warn">stale</Pill>
-        <span>引用的上游版本已变化，当前内容需要重新确认。</span>
-      </div>
-      <div className="drift-list">
-        <div>
-          <span>变更来源</span>
-          <strong>prompt/context v4 {"->"} v5</strong>
-        </div>
-        <div>
-          <span>影响范围</span>
-          <strong>summary, chart.data, repair prompt</strong>
-        </div>
-        <div>
-          <span>建议动作</span>
-          <strong>重新校验后再确认版本</strong>
-        </div>
-      </div>
-      <div className="button-row">
-        <button className="secondary-button" type="button">沿用当前</button>
-        <button className="primary-button" type="button">重新校验</button>
-      </div>
-    </>
-  );
-}
-
 function VersionsContent({
   artifact,
+  versions,
   selectedId,
   onSelect,
   onOpenContent,
 }: {
   artifact: Artifact;
+  versions: ArtifactVersionSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   onOpenContent: () => void;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const copiedTimer = useRef<number | undefined>(undefined);
-  const versions = versionOptionsForArtifact(artifact);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const pressTimer = useRef<number | undefined>(undefined);
 
@@ -300,7 +271,7 @@ function VersionsContent({
     if (!listRef.current || artifact.kind !== "text") return;
     const selected = listRef.current.querySelector<HTMLButtonElement>(".version-list-row.selected");
     selected?.scrollIntoView({ block: "center" });
-  }, [artifact.kind]);
+  }, [artifact.kind, selectedId]);
 
   async function copyUri(uri: string, id: string) {
     if (navigator.clipboard?.writeText) {
@@ -362,28 +333,14 @@ function VersionsContent({
   );
 }
 
-function versionOptionsForArtifact(artifact: Artifact): ArtifactVersionSummary[] {
-  if (artifact.kind === "text") return textVersions;
-  return [
-    {
-      id: `${artifact.id}_v${artifact.version}`,
-      version: artifact.version,
-      promptPhrase: artifact.summary,
-      uri: artifact.uri,
-      state: artifact.status === "confirmed" ? "confirmed" : artifact.status === "partial" ? "active" : "latest",
-      createdAt: "now",
-      preview: artifact.preview,
-    },
-  ];
-}
-
 function buildSlides(
-  artifact: Artifact,
+  handle: AigcResourceHandle,
   selectedVersion: ArtifactVersionSummary,
   onSelectVersion: (id: string) => void,
   onOpenContent: () => void,
   onPreview?: (payload: PreviewPayload) => void,
 ) {
+  const { artifact } = handle;
   const mediaIcon = {
     text: MessageSquareText,
     structured: FileJson,
@@ -391,7 +348,7 @@ function buildSlides(
     video: Radio,
     audio: Volume2,
   }[artifact.kind];
-  return [
+  const slides: CardSlide[] = [
     {
       type: "Content",
       title: "内容",
@@ -405,30 +362,32 @@ function buildSlides(
       title: "版本",
       icon: FileJson,
       tone: "neutral" as Tone,
-      content: <VersionsContent artifact={artifact} selectedId={selectedVersion.id} onSelect={onSelectVersion} onOpenContent={onOpenContent} />,
+      content: <VersionsContent artifact={artifact} versions={handle.versions} selectedId={selectedVersion.id} onSelect={onSelectVersion} onOpenContent={onOpenContent} />,
     },
-    { type: "Validation", title: "校验", icon: BadgeCheck, tone: "ok" as Tone, content: <ValidationContent uri={selectedVersion.uri} /> },
-    { type: "Repair", title: "格式修复", icon: FileJson, tone: "warn" as Tone, content: <RepairContent uri={selectedVersion.uri} /> },
-    { type: "Cost", title: "成本", icon: Coins, tone: "neutral" as Tone, content: <CostContent uri={selectedVersion.uri} /> },
-    { type: "Error", title: "错误与重试", icon: AlertTriangle, tone: "danger" as Tone, content: <ErrorContent uri={selectedVersion.uri} /> },
-    { type: "Review", title: "人工审核", icon: ShieldCheck, tone: "ok" as Tone, content: <ReviewContent uri={selectedVersion.uri} /> },
-    { type: "Provenance", title: "溯源", icon: GitBranch, tone: "neutral" as Tone, content: <ProvenanceContent uri={selectedVersion.uri} /> },
+    { type: "Validation", title: "校验", icon: BadgeCheck, tone: "ok" as Tone, content: <ValidationContent artifact={artifact} uri={handle.subresourceUri("validation", selectedVersion)} /> },
+    { type: "Repair", title: "格式修复", icon: FileJson, tone: "warn" as Tone, content: <RepairContent uri={handle.subresourceUri("repair", selectedVersion)} /> },
+    { type: "Cost", title: "成本", icon: Coins, tone: "neutral" as Tone, content: <CostContent uri={handle.subresourceUri("cost", selectedVersion)} /> },
+    { type: "Error", title: "错误与重试", icon: AlertTriangle, tone: "danger" as Tone, content: <ErrorContent uri={handle.subresourceUri("errors", selectedVersion)} /> },
+    { type: "Review", title: "人工审核", icon: ShieldCheck, tone: "ok" as Tone, content: <ReviewContent uri={handle.subresourceUri("review", selectedVersion)} /> },
+    { type: "Provenance", title: "溯源", icon: GitBranch, tone: "neutral" as Tone, content: <ProvenanceContent uri={handle.subresourceUri("provenance", selectedVersion)} /> },
   ];
+
+  return filterRenderableSlides(slides, handle.probe.capabilities);
 }
 
-function SlidingContentDockCard({ artifact }: { artifact: Artifact }) {
+function SlidingContentDockCard({ handle }: { handle: AigcResourceHandle }) {
+  const { artifact } = handle;
   const dockRef = useRef<HTMLElement | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [index, setIndex] = useState(artifact.status === "partial" ? 1 : 0);
+  const [index, setIndex] = useState(initialSlideIndex(handle.probe));
   const [preview, setPreview] = useState<PreviewPayload | null>(null);
-  const versionOptions = versionOptionsForArtifact(artifact);
-  const initialVersionId = artifact.kind === "text" ? (versionOptions[4]?.id ?? versionOptions[0]?.id ?? null) : (versionOptions[0]?.id ?? null);
-  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(initialVersionId);
-  const selectedVersion = versionOptions.find((version) => version.id === selectedVersionId) ?? versionOptions[0];
-  const metadataSlides = buildSlides(artifact, selectedVersion, setSelectedVersionId, () => setIndex(0), setPreview);
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(handle.defaultVersionId);
+  const selectedVersion = handle.selectVersion(selectedVersionId);
+  const metadataSlides = selectedVersion ? buildSlides(handle, selectedVersion, setSelectedVersionId, () => setIndex(0), setPreview) : [];
   const current = metadataSlides[index];
+  if (!current || !selectedVersion) return null;
   const CurrentIcon = current.icon;
-  const showSlideTitle = current.type !== "Content" && current.type !== "Progress";
+  const showSlideTitle = !isBareSlide(current.type);
 
   function go(delta: number) {
     setIndex((value) => (value + delta + metadataSlides.length) % metadataSlides.length);
@@ -506,7 +465,8 @@ function SlidingContentDockCard({ artifact }: { artifact: Artifact }) {
 }
 
 function PreviewOverlay({ payload, onClose }: { payload: PreviewPayload; onClose: () => void }) {
-  const { artifact } = payload;
+  const { artifact, selectedVersion } = payload;
+  const previewValue = selectedVersion.preview ?? artifact.preview;
   return (
     <div className="preview-overlay" role="dialog" aria-modal="true" aria-label={`${artifact.title} 放大预览`}>
       <button className="overlay-backdrop" onClick={onClose} type="button" aria-label="关闭预览" />
@@ -519,9 +479,9 @@ function PreviewOverlay({ payload, onClose }: { payload: PreviewPayload; onClose
           <button className="secondary-button" onClick={onClose} type="button">关闭</button>
         </header>
         <div className={`preview-modal-body ${artifact.kind}`}>
-          {artifact.kind === "structured" && <StructuredJsonPreview value={artifact.preview} />}
-          {artifact.kind === "image" && <img alt={artifact.title} src={artifact.preview} />}
-          {artifact.kind !== "structured" && artifact.kind !== "image" && <span>{artifact.preview}</span>}
+          {artifact.kind === "structured" && <StructuredJsonPreview value={previewValue} />}
+          {artifact.kind === "image" && <img alt={artifact.title} src={previewValue} />}
+          {artifact.kind !== "structured" && artifact.kind !== "image" && <span>{previewValue}</span>}
         </div>
       </div>
     </div>
@@ -529,18 +489,18 @@ function PreviewOverlay({ payload, onClose }: { payload: PreviewPayload; onClose
 }
 
 export function App() {
-  const containerArtifacts = [artifacts[0], artifacts[1], artifacts[2], artifacts[3], artifacts[4]];
+  const resourceHandles = aigcResourceRegistry.listHandles();
   return (
     <main>
       <header className="gallery-hero">
         <p className="eyebrow">AIGC React Components</p>
         <h1>滑动卡片容器</h1>
-        <p>仅展示卡片容器：文本、结构化文本、图片、视频、音频。每个容器都包含内容、进度、版本、校验、修复、成本、错误、审核、溯源和依赖页。</p>
+        <p>仅展示卡片容器：文本、结构化文本、图片、视频、音频。每个容器都包含内容、进度、版本、校验、修复、成本、错误、审核和溯源页。</p>
       </header>
 
       <section className="component-grid">
-        {containerArtifacts.map((artifact) => (
-          <SlidingContentDockCard artifact={artifact} key={artifact.id} />
+        {resourceHandles.map((handle) => (
+          <SlidingContentDockCard handle={handle} key={handle.id} />
         ))}
       </section>
     </main>
